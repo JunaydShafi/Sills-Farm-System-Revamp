@@ -38,7 +38,10 @@ import {
   List,
 } from "lucide-react";
 
+// ======================================================
 // Dashboard sections and their navigation buttons
+// ======================================================
+
 const dashboardSections = [
   {
     title: "ORDERS & SALES",
@@ -95,6 +98,7 @@ const dashboardSections = [
         href: "/earnings",
         icon: ChartNoAxesColumn,
       },
+      { label: "User Management", href: "/user-management", icon: Users }
     ],
   },
   {
@@ -113,16 +117,38 @@ const dashboardSections = [
   {
     title: "BANKING & FINANCE",
     icon: CircleDollarSign,
+
+    // Default: Only Administrators can access this section.
     adminOnly: true,
+
     items: [
-      { label: "Bank Accounts", href: "/bank-accounts", icon: Landmark },
-      { label: "View Banking", href: "/banking", icon: List },
-      { label: "Reconciliation", href: "/reconciliation", icon: Receipt },
-      { label: "Ledger Accounts", href: "/ledger", icon: BookOpen },
+      {
+        label: "Bank Accounts",
+        href: "/bank-accounts",
+        icon: Landmark,
+      },
+      {
+        label: "View Banking",
+        href: "/banking",
+        icon: List,
+      },
+      {
+        label: "Reconciliation",
+        href: "/reconciliation",
+        icon: Receipt,
+      },
+      {
+        label: "Ledger Accounts",
+        href: "/ledger",
+        icon: BookOpen,
+      },
       {
         label: "Deposit Receivables",
         href: "/receivables",
         icon: Download,
+
+        // Exception: Employees can access this page.
+        adminOnly: false,
       },
     ],
   },
@@ -135,14 +161,18 @@ const dashboardSections = [
         href: "/reports",
         icon: ChartColumnIncreasing,
       },
+      { label: "Federal Reporting", href: "/federal-reporting", icon: FilePlus },
+      { label: "Activity History", href: "/activity-history", icon: History }
     ],
   },
 ];
 
+// ======================================================
 // Reusable dashboard card
+// ======================================================
+
 function DashboardSection({ section, isAdmin }) {
   const SectionIcon = section.icon;
-  const restricted = section.adminOnly && !isAdmin;
 
   return (
     <section className="w-full self-start overflow-hidden rounded-md border border-gray-700 bg-white/95 shadow-md">
@@ -156,6 +186,21 @@ function DashboardSection({ section, isAdmin }) {
       <div className="space-y-1 p-1.5">
         {section.items.map((item) => {
           const ButtonIcon = item.icon;
+
+          // ==================================================
+          // ROLE-BASED NAVIGATION
+          //
+          // 1. Individual item permissions take priority.
+          // 2. Otherwise, inherit the section permissions.
+          // 3. If neither is defined, allow both roles.
+          //
+          // Deposit Receivables overrides Banking & Finance
+          // and is available to Employees.
+          // ==================================================
+
+          const restricted =
+            (item.adminOnly ?? section.adminOnly ?? false) &&
+            !isAdmin;
 
           const buttonContent = (
             <>
@@ -174,6 +219,7 @@ function DashboardSection({ section, isAdmin }) {
           const buttonClass =
             "flex min-h-9 w-full items-center gap-3 rounded border border-gray-500 bg-white px-2.5 py-1 text-sm text-gray-900 transition hover:bg-emerald-100";
 
+          // Restricted buttons display Access Denied.
           if (restricted) {
             return (
               <AccessDeniedButton
@@ -185,6 +231,7 @@ function DashboardSection({ section, isAdmin }) {
             );
           }
 
+          // Authorized buttons navigate normally.
           return (
             <Link
               key={item.label}
@@ -200,7 +247,10 @@ function DashboardSection({ section, isAdmin }) {
   );
 }
 
+// ======================================================
 // Bottom dashboard navigation
+// ======================================================
+
 const bottomNavigation = [
   {
     label: "Federal Reporting",
@@ -223,7 +273,10 @@ const bottomNavigation = [
   },
 ];
 
+// ======================================================
 // Main dashboard page
+// ======================================================
+
 export default async function Home() {
   // STEP 1: Read and verify the session cookie.
   const userId = await getSessionUserId();
@@ -252,12 +305,12 @@ export default async function Home() {
     redirect("/");
   }
 
-  // Determine whether the authenticated user is an Administrator.
+  // Determine whether the user is an Administrator.
   const isAdmin = user.role === "Administrator";
 
-  // STEP 4: Render the dashboard for the authenticated user.
+  // STEP 4: Render the dashboard.
   return (
-    <main className="flex min-h-screen flex-col bg-gray-100">
+    <main className="flex min-h-screen flex-col bg-gray-100" >
       
       {/* DASHBOARD BACKGROUND */}
       <div
@@ -278,59 +331,7 @@ export default async function Home() {
           ))}
         </div>
 
-        {/* Bottom navigation */}
-        <div className="mt-auto flex flex-wrap items-center justify-around gap-4 pt-5">
-          {bottomNavigation.map((item) => {
-            const BottomIcon = item.icon;
-
-            const buttonContent = (
-              <>
-                <BottomIcon
-                  size={28}
-                  strokeWidth={2.3}
-                  className="shrink-0 text-green-900"
-                />
-
-                <div className="text-left">
-                  <p className="font-semibold">
-                    {item.label}
-                  </p>
-
-                  <p className="text-xs text-gray-700">
-                    {item.subtitle}
-                  </p>
-                </div>
-              </>
-            );
-
-            const buttonClass =
-              "flex min-h-16 w-auto min-w-[190px] items-center justify-center gap-3 rounded-md border border-gray-600 bg-white/95 px-5 py-2 text-green-950 shadow-md transition hover:bg-emerald-100";
-
-            if (item.adminOnly && !isAdmin) {
-              return (
-                <AccessDeniedButton
-                  key={item.label}
-                  className={buttonClass}
-                >
-                  {buttonContent}
-                </AccessDeniedButton>
-              );
-            }
-
-            return (
-              <Link
-                key={item.label}
-                href={item.href}
-                className={buttonClass}
-              >
-                {buttonContent}
-              </Link>
-            );
-          })}
-
-          {/* Functional logout button */}
-          <LogoutButton />
-        </div>
+       
       </div>
     </main>
   );
