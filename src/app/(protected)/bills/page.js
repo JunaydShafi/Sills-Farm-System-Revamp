@@ -1,5 +1,3 @@
-//Placeholder for bill entry
-
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
@@ -82,7 +80,7 @@ export default function BillPage() {
 
             return () => { cancelled = true; };
     },
-    );
+    []);
     const vendorNames = useMemo(
         () => new Map(vendors.map((vendor) => [String(vendor.id), vendor.name])),
         [vendors]
