@@ -86,11 +86,10 @@ export default function FarmLayout({ children }) {
   // Only an authenticated Administrator can use admin-only links.
   const isAdmin = user?.role === "Administrator";
 
+  // The protected layout already provides the header, sidebar and the page's
+  // <main> element, so this only fills the space it is given (SFBMSR-330).
   return (
-    <main className="flex min-h-screen flex-col bg-gray-100">
-
-      
-
+    <div className="flex min-h-full flex-col bg-gray-100">
       {/* FARM BACKGROUND */}
       <div
         className="flex flex-1 flex-col bg-center bg-no-repeat px-5 py-4"
@@ -104,9 +103,7 @@ export default function FarmLayout({ children }) {
         <div className="flex w-full flex-1 flex-col">
           {children}
         </div>
-
-        
       </div>
-    </main>
+    </div>
   );
 }

@@ -30,8 +30,15 @@ export async function requireActiveUser() {
 
 // Turn a database error into a clear JSON response
 export function databaseErrorResponse(error, what) {
-  // P2021: the table does not exist yet in this database
-  if (error?.code === "P2021") {
+  // P2021: the table does not exist yet in this database.
+  // Raw SQL ($queryRaw) reports the same thing as P2010 with Postgres code 42P01.
+  const missingTable =
+    error?.code === "P2021" ||
+    (error?.code === "P2010" &&
+      (error.meta?.driverAdapterError?.cause?.kind === "TableDoesNotExist" ||
+        /42P01/.test(error.message ?? "")));
+
+  if (missingTable) {
     return NextResponse.json(
       { error: `${what} isn't set up in the database yet.` },
       { status: 503 },
