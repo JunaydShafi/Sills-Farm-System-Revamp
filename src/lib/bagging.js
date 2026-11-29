@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { isProcessClosed } from "@/lib/processInventory";
 
 // A bagging record links to products and processes through bag_inventory_items:
 // one row per process, product and bag size, which Bag Inventory totals by.
@@ -97,17 +98,37 @@ export async function getBaggingOptions() {
   };
 }
 
-// Returns field errors when the selected product or proc no longer exists.
+// Closed processing records can't take new bagging. Treated as open if the
+// Proc Inventory table hasn't been created in this database yet (P2021).
+async function isProcClosed(procId) {
+  try {
+    return await isProcessClosed(procId);
+  } catch (error) {
+    if (error?.code === "P2021") return false;
+    throw error;
+  }
+}
+
+// Returns field errors when the selected product or proc no longer exists,
+// or the proc has been closed on Proc Inventory.
 export async function findMissingReferences(record) {
-  const [product, process] = await Promise.all([
+  const [product, process, closed] = await Promise.all([
     prisma.sale_items.findUnique({ where: { id: record.productId }, select: { id: true } }),
-    prisma.processes.findUnique({ where: { id: record.procId }, select: { id: true } }),
+    prisma.processes.findUnique({
+      where: { id: record.procId },
+      select: { id: true, process_number: true },
+    }),
+    isProcClosed(record.procId),
   ]);
 
   const errors = {};
 
   if (!product) errors.productId = "Selected product was not found.";
-  if (!process) errors.procId = "Selected proc was not found.";
+  if (!process) {
+    errors.procId = "Selected proc was not found.";
+  } else if (closed) {
+    errors.procId = `Proc ${process.process_number} is closed. Reopen it on Proc Inventory first.`;
+  }
 
   return errors;
 }

@@ -148,6 +148,8 @@ model processes {
   description         String                @db.VarChar(150)
   created_at          DateTime              @default(now()) @db.Timestamptz(6)
   bag_inventory_items bag_inventory_items[]
+  process_inventory   process_inventory?
+  process_bulk_adjustments process_bulk_adjustments[]
 }
 
 // A product that can be sold. item_code is the "SaleItemID" on Bag Inventory.
@@ -160,6 +162,7 @@ model sale_items {
   is_taxable          Boolean               @default(true)
   order_items         order_items[]
   price_list_items    price_list_items[]
+  process_inventory   process_inventory[]
 }
 
 model price_lists {
@@ -228,6 +231,81 @@ model bag_sales {
 
   @@index([inventory_item_id])
 }
+
+// Proc Inventory: pounds and status for one processing record.
+// Bagged lbs, adjustments and Bulk Inv lbs are calculated, never stored here.
+// When closed, close_error_lbs holds the bulk pounds that were left over.
+model process_inventory {
+  id              Int         @id @default(autoincrement())
+  process_id      Int         @unique
+  sale_item_id    Int?
+  m_status        String      @default("Clean") @db.VarChar(20)
+  proc_out_lbs    Int         @default(0)
+  rerun_lbs       Int         @default(0)
+  sold_lbs        Int         @default(0)
+  is_closed       Boolean     @default(false)
+  close_error_lbs Int?
+  closed_at       DateTime?   @db.Timestamptz(6)
+  created_at      DateTime    @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime    @updatedAt @db.Timestamptz(6)
+  processes       processes   @relation(fields: [process_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  sale_items      sale_items? @relation(fields: [sale_item_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([sale_item_id])
+}
+
+// Each change made with "Adjust Bulk lbs" (+ adds pounds, - removes them).
+model process_bulk_adjustments {
+  id              Int       @id @default(autoincrement())
+  process_id      Int
+  adjustment_lbs  Int
+  reason          String    @db.VarChar(255)
+  adjusted_by     String    @db.VarChar(150)
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+  processes       processes @relation(fields: [process_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([process_id])
+}
+
+// A farm bank account. account_number is the "Account ID" (e.g. 1001).
+// The current balance is opening_balance plus all of its transactions.
+model bank_accounts {
+  id                 Int                 @id @default(autoincrement())
+  account_number     String              @unique @db.VarChar(20)
+  name               String              @db.VarChar(100)
+  description        String?             @db.VarChar(255)
+  ledger_account     String?             @db.VarChar(100)
+  opening_balance    Decimal             @default(0) @db.Decimal(14, 2)
+  is_active          Boolean             @default(true)
+  created_at         DateTime            @default(now()) @db.Timestamptz(6)
+  bank_transactions  bank_transactions[] @relation("account_transactions")
+  transfer_partners  bank_transactions[] @relation("transfer_partner_account")
+}
+
+// One line on View Banking. Exactly one of deposit_amount / payment_amount is
+// above 0. A transfer is two rows (one per account) sharing a transfer_id.
+model bank_transactions {
+  id                  Int            @id @default(autoincrement())
+  bank_account_id     Int
+  transaction_date    DateTime       @db.Date
+  reference           String         @db.VarChar(30)
+  transaction_type    String         @db.VarChar(20)
+  description         String         @db.VarChar(255)
+  payee               String?        @db.VarChar(150)
+  deposit_amount      Decimal        @default(0) @db.Decimal(14, 2)
+  payment_amount      Decimal        @default(0) @db.Decimal(14, 2)
+  transfer_id         String?        @db.Uuid
+  transfer_account_id Int?
+  created_by          String         @db.VarChar(150)
+  created_at          DateTime       @default(now()) @db.Timestamptz(6)
+  bank_accounts       bank_accounts  @relation("account_transactions", fields: [bank_account_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  transfer_account    bank_accounts? @relation("transfer_partner_account", fields: [transfer_account_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([bank_account_id, reference])
+  @@index([bank_account_id, transaction_date])
+  @@index([transfer_id])
+}
+
 // Employees shown on the Employees page (SFBMSR-285).
 // employee_code is the "Employee ID" typed on the page and must be unique.
 // Only the last four SSN digits are stored.
