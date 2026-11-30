@@ -248,32 +248,6 @@ function DashboardSection({ section, isAdmin }) {
 }
 
 // ======================================================
-// Bottom dashboard navigation
-// ======================================================
-
-const bottomNavigation = [
-  {
-    label: "Federal Reporting",
-    subtitle: "W2, 1099, 943, 940",
-    href: "/federal-reporting",
-    icon: FilePlus,
-  },
-  {
-    label: "User Management",
-    subtitle: "Add/Edit Users",
-    href: "/user-management",
-    icon: Settings,
-    adminOnly: true,
-  },
-  {
-    label: "Activity History",
-    subtitle: "View System Changes",
-    href: "/activity-history",
-    icon: History,
-  },
-];
-
-// ======================================================
 // Main dashboard page
 // ======================================================
 
@@ -310,18 +284,18 @@ export default async function Home() {
 
   // STEP 4: Render the dashboard.
   return (
-    <main className="flex min-h-screen flex-col bg-gray-100" >
+    <main className="flex h-full min-h-0 flex-col overflow-hidden bg-gray-100">
       
       {/* DASHBOARD BACKGROUND */}
       <div
-        className="flex flex-1 flex-col bg-center bg-no-repeat"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden bg-center bg-no-repeat"
         style={{
-          backgroundImage: "url('/logos/backroundImage.png')",
+          backgroundImage: "url('/logos/Silos.png')",
           backgroundSize: "100% 100%",
         }}
       >
         {/* Main dashboard modules */}
-        <div className="grid grid-cols-1 items-start gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid min-h-0 flex-1 grid-cols-1 content-start items-start gap-3 overflow-hidden p-2 sm:grid-cols-2 xl:grid-cols-4">
           {dashboardSections.map((section) => (
             <DashboardSection
               key={section.title}
