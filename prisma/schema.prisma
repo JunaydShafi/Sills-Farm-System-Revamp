@@ -11,17 +11,19 @@ datasource db {
 /// This table contains check constraints and requires additional setup for migrations.
 /// Visit https://pris.ly/d/check-constraints for more info.
 model users {
-  id            Int             @id @default(autoincrement())
-  employee_id   Int?
-  name          String          @db.VarChar(150)
-  username      String          @unique @db.VarChar(50)
-  password_hash String
-  role          String          @default("Employee") @db.VarChar(20)
-  status        String          @default("Active") @db.VarChar(20)
-  last_login    DateTime?       @db.Timestamptz(6)
-  created_at    DateTime        @default(now()) @db.Timestamptz(6)
-  is_owner      Boolean         @unique(map: "users_single_owner_idx", where: raw("(is_owner = true)")) @default(false)
-  user_sessions user_sessions[]
+  id                Int             @id @default(autoincrement())
+  employee_id       Int?
+  name              String          @db.VarChar(150)
+  username          String          @unique @db.VarChar(50)
+  password_hash     String
+  role              String          @default("Employee") @db.VarChar(20)
+  status            String          @default("Active") @db.VarChar(20)
+  last_login        DateTime?       @db.Timestamptz(6)
+  created_at        DateTime        @default(now()) @db.Timestamptz(6)
+  is_owner          Boolean         @unique(map: "users_single_owner_idx", where: raw("(is_owner = true)")) @default(false)
+  email             String?         @unique @db.VarChar(254)
+  email_verified_at DateTime?       @db.Timestamptz(6)
+  user_sessions     user_sessions[]
 }
 
 model user_sessions {
@@ -46,57 +48,55 @@ model login_attempts {
   @@index([locked_until])
 }
 
-// Stores customer information for the Sills Farm Business Management System.
-// Customer codes are unique to prevent duplicate customer records.
 model customers {
-  id            Int      @id @default(autoincrement())
-  customer_code String   @unique @db.VarChar(30)
-  name          String   @db.VarChar(150)
-  address       String   @db.VarChar(255)
-  city          String   @db.VarChar(100)
-  state         String   @db.VarChar(2)
-  zip           String   @db.VarChar(10)
-  phone         String   @db.VarChar(25)
-  status        String   @default("Active") @db.VarChar(20)
-  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  id                    Int      @id @default(autoincrement())
+  customer_code         String   @unique @db.VarChar(30)
+  name                  String   @db.VarChar(150)
+  address               String   @db.VarChar(255)
+  city                  String   @db.VarChar(100)
+  state                 String   @db.VarChar(2)
+  zip                   String   @db.VarChar(10)
+  phone                 String   @db.VarChar(25)
+  status                String   @default("Active") @db.VarChar(20)
+  created_at            DateTime @default(now()) @db.Timestamptz(6)
+  shipping_same_as_main Boolean  @default(true)
+  shipping_address      String?  @db.VarChar(255)
+  shipping_city         String?  @db.VarChar(100)
+  shipping_state        String?  @db.VarChar(2)
+  shipping_zip          String?  @db.VarChar(10)
 
-  // One shipping address per customer.
+  orders        orders[]
+  price_list_id Int?
+  price_lists   price_lists? @relation(fields: [price_list_id], references: [id], onUpdate: NoAction)
+
+  @@index([price_list_id])
+}
+
+model orders {
+  id            Int       @id @default(autoincrement())
+  customer_id   Int
+  price_list_id Int
+  order_type    OrderType @default(Regular)
+
+  po_number  String?     @db.VarChar(50)
+  order_date DateTime    @default(now()) @db.Date
+  status     OrderStatus @default(Open)
+
+  // Shipping address snapshot
   shipping_same_as_main Boolean @default(true)
   shipping_address      String? @db.VarChar(255)
   shipping_city         String? @db.VarChar(100)
   shipping_state        String? @db.VarChar(2)
   shipping_zip          String? @db.VarChar(10)
 
-}
-
-enum OrderStatus {
-  Open
-  AwaitingInvoice
-  Shipped
-  Completed
-  Cancelled
-
-  @@map("order_status")
-}
-
-enum OrderItemType {
-  Product
-  Miscellaneous
-
-  @@map("order_item_type")
-}
-
-model orders {
-  id          Int     @id @default(autoincrement())
-  customer_id Int
-  po_number   String? @db.VarChar(50)
-
-  order_date DateTime    @default(now()) @db.Date
-  status     OrderStatus @default(Open)
-
   // Shipping
   shipping_cost    Decimal @default(0) @db.Decimal(12, 2)
   shipping_taxable Boolean @default(false)
+  shipping_notes   String?
+
+  // Order-level discounts
+  discount_percent Decimal @default(0) @db.Decimal(7, 4)
+  discount_amount  Decimal @default(0) @db.Decimal(12, 2)
 
   // Tax snapshot
   tax_rate   Decimal @default(0) @db.Decimal(7, 4)
@@ -108,15 +108,23 @@ model orders {
 
   notes String?
 
+  // Shipping milestones
+  bill_of_lading_created_at DateTime? @db.Timestamptz(6)
+  shipped_at                DateTime? @db.Timestamptz(6)
+
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @updatedAt @db.Timestamptz(6)
 
   order_items order_items[]
+  customers   customers     @relation(fields: [customer_id], references: [id], onUpdate: NoAction)
+  price_lists price_lists   @relation(fields: [price_list_id], references: [id], onUpdate: NoAction)
 
   @@index([customer_id])
   @@index([order_date])
   @@index([status])
   @@index([customer_id, order_date])
+  @@index([order_type])
+  @@index([price_list_id])
   @@map("orders")
 }
 
@@ -130,18 +138,25 @@ model order_items {
   // Historical description snapshot
   description String @db.VarChar(255)
 
-  // Quantity and pricing snapshots
+  // Quantity and pricing
   quantity   Decimal @db.Decimal(12, 3)
-  size_lbs   Int?
   unit_price Decimal @db.Decimal(12, 2)
+
+  // Item-level discounts
+  discount_percent Decimal @default(0) @db.Decimal(7, 4)
+  discount_amount  Decimal @default(0) @db.Decimal(12, 2)
+
+  // Final line amount after item discount
   line_total Decimal @db.Decimal(12, 2)
 
-  // Taxability snapshot
+  // Historical taxability
   is_taxable Boolean @default(true)
+
+  size_lbs Int
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
 
-  orders orders @relation(fields: [order_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  orders orders @relation(fields: [order_id], references: [id], onUpdate: NoAction)
 
   sale_items sale_items? @relation(fields: [sale_item_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
@@ -150,54 +165,52 @@ model order_items {
   @@map("order_items")
 }
 
-// A processing run. process_number is the "Proc" shown on inventory screens.
 model processes {
-  id                  Int                   @id @default(autoincrement())
-  process_number      Int                   @unique
-  description         String                @db.VarChar(150)
-  created_at          DateTime              @default(now()) @db.Timestamptz(6)
-  bag_inventory_items bag_inventory_items[]
+  id                       Int                        @id @default(autoincrement())
+  process_number           Int                        @unique
+  description              String                     @db.VarChar(150)
+  created_at               DateTime                   @default(now()) @db.Timestamptz(6)
+  bag_inventory_items      bag_inventory_items[]
+  process_bulk_adjustments process_bulk_adjustments[]
+  process_inventory        process_inventory?
 }
 
-// A product that can be sold. item_code is the "SaleItemID" on Bag Inventory.
 model sale_items {
   id                  Int                   @id @default(autoincrement())
   item_code           String                @unique @db.VarChar(30)
+  item_type           OrderItemType         @default(Product)
   name                String                @db.VarChar(150)
   created_at          DateTime              @default(now()) @db.Timestamptz(6)
-  bag_inventory_items bag_inventory_items[]
   is_taxable          Boolean               @default(true)
+  bag_inventory_items bag_inventory_items[]
   order_items         order_items[]
   price_list_items    price_list_items[]
+  process_inventory   process_inventory[]
 }
 
 model price_lists {
   id             Int                @id @default(autoincrement())
   name           String             @unique @db.VarChar(100)
-  is_default     Boolean            @default(false)
+  is_default     Boolean            @unique(map: "price_lists_single_default_idx", where: raw("(is_default = true)")) @default(false)
   created_at     DateTime           @default(now()) @db.Timestamptz(6)
   priceListItems price_list_items[]
-
-  @@index([is_default])
+  orders         orders[]
+  customers      customers[]
 }
 
 model price_list_items {
-  id            Int      @id @default(autoincrement())
+  id            Int         @id @default(autoincrement())
   price_list_id Int
   sale_item_id  Int
-  unit_price    Decimal  @db.Decimal(12, 2)
-  created_at    DateTime @default(now()) @db.Timestamptz(6)
-
-  price_lists price_lists @relation(fields: [price_list_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-
-  sale_items sale_items @relation(fields: [sale_item_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  unit_price    Decimal     @db.Decimal(12, 2)
+  created_at    DateTime    @default(now()) @db.Timestamptz(6)
+  price_lists   price_lists @relation(fields: [price_list_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  sale_items    sale_items  @relation(fields: [sale_item_id], references: [id], onUpdate: NoAction)
 
   @@unique([price_list_id, sale_item_id])
   @@index([sale_item_id])
 }
 
-// One row of Bag Inventory: a sale item bagged from a process at a bag size.
-// Balances are calculated from the tables below and are never stored here.
 model bag_inventory_items {
   id              Int               @id @default(autoincrement())
   process_id      Int
@@ -206,13 +219,12 @@ model bag_inventory_items {
   created_at      DateTime          @default(now()) @db.Timestamptz(6)
   processes       processes         @relation(fields: [process_id], references: [id], onUpdate: NoAction)
   sale_items      sale_items        @relation(fields: [sale_item_id], references: [id], onUpdate: NoAction)
-  bagging_records bagging_records[]
   bag_sales       bag_sales[]
+  bagging_records bagging_records[]
 
   @@unique([process_id, sale_item_id, factor_lbs])
 }
 
-// Bags produced. Only "Completed" records count toward Bags Made.
 model bagging_records {
   id                  Int                 @id @default(autoincrement())
   inventory_item_id   Int
@@ -226,7 +238,6 @@ model bagging_records {
   @@index([inventory_item_id])
 }
 
-// Bags sold. Orders and invoices can point at this table once they are built.
 model bag_sales {
   id                  Int                 @id @default(autoincrement())
   inventory_item_id   Int
@@ -237,9 +248,7 @@ model bag_sales {
 
   @@index([inventory_item_id])
 }
-// Employees shown on the Employees page (SFBMSR-285).
-// employee_code is the "Employee ID" typed on the page and must be unique.
-// Only the last four SSN digits are stored.
+
 model employees {
   id              Int               @id @default(autoincrement())
   employee_code   String            @unique @db.VarChar(20)
@@ -266,9 +275,6 @@ model employees {
   @@index([name], map: "idx_employees_name")
 }
 
-// One payment saved on the Pay Employees page (SFBMSR-285).
-// Employees with payroll records cannot be deleted (ON DELETE RESTRICT).
-// Tax columns stay 0 until payroll tax calculations are added.
 model payroll_records {
   id               Int       @id @default(autoincrement())
   employee_id      Int
@@ -292,40 +298,141 @@ model payroll_records {
   net_pay          Decimal   @db.Decimal(10, 2)
   created_by       Int?
   created_at       DateTime  @default(now()) @db.Timestamptz(6)
-  employees        employees @relation(fields: [employee_id], references: [id], onUpdate: NoAction, onDelete: Restrict)
+  employees        employees @relation(fields: [employee_id], references: [id], onUpdate: NoAction)
 
   @@index([employee_id], map: "idx_payroll_records_employee_id")
   @@index([pay_date], map: "idx_payroll_records_pay_date")
 }
 
-
-//Database to store vendor data for Sills Farm
-//Vendor Id should be unique to prevent duplicates and conflicts
 model vendors {
-  id            Int           @id @default(autoincrement())            
-  vendor_id     String        @unique @db.VarChar(30)
-  name          String        @db.VarChar(150)
-  pNum          String        @db.VarChar(25)
-  street        String        @db.VarChar(300)
-  city          String        @db.VarChar(150)
-  state         String        @db.VarChar(2)
-  zip           String        @db.VarChar(10)
-  taxId         Boolean       @default(false) @db.Boolean
-  defaultAcc    String        @db.VarChar(30)
-  custAccId     String        @db.VarChar(20)
-  created_at    DateTime      @default(now()) @db.Timestamptz(6)
+  id          Int          @id @default(autoincrement())
+  vendor_id   String       @unique(map: "vendors_vendor_code_key") @db.VarChar(30)
+  name        String       @db.VarChar(150)
+  pNum        String       @db.VarChar(25)
+  street      String       @db.VarChar(300)
+  city        String       @db.VarChar(150)
+  state       String       @db.VarChar(2)
+  zip         String       @db.VarChar(10)
+  defaultAcc  String       @db.VarChar(30)
+  custAccId   String       @db.VarChar(20)
+  created_at  DateTime     @default(now()) @db.Timestamptz(6)
+  accountType AccountType?
 }
 
-//Database to store Bill information
-//Bill id should be unique to prevent duplicates and conflicts
 model bills {
-  id            Int           @id @default(autoincrement())
-  vendor_id     String        @db.VarChar(30)
-  invoiceNum    String        @unique @db.VarChar(30)
-  dateIssued    DateTime      @db.Date
-  dueDate       DateTime      @db.Date
-  description   String        @db.VarChar(300)
-  amountOwed    Decimal       @db.Decimal(12, 2)
-  accNum        String        @db.VarChar(20)
-  created_at    DateTime      @default(now()) @db.Timestamptz(6)
+  id          Int      @id @default(autoincrement())
+  vendor_id   String   @db.VarChar(30)
+  invoiceNum  String   @db.VarChar(30)
+  dateIssued  DateTime @db.Date
+  dueDate     DateTime @db.Date
+  description String   @db.VarChar(300)
+  amountOwed  Decimal  @db.Decimal(12, 2)
+  accNum      String   @db.VarChar(20)
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([vendor_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model bank_accounts {
+  id                                                                     Int                 @id @default(autoincrement())
+  account_number                                                         String              @unique @db.VarChar(20)
+  name                                                                   String              @db.VarChar(100)
+  description                                                            String?             @db.VarChar(255)
+  ledger_account                                                         String?             @db.VarChar(100)
+  opening_balance                                                        Decimal             @default(0) @db.Decimal(14, 2)
+  is_active                                                              Boolean             @default(true)
+  created_at                                                             DateTime            @default(now()) @db.Timestamptz(6)
+  bank_transactions_bank_transactions_bank_account_idTobank_accounts     bank_transactions[] @relation("bank_transactions_bank_account_idTobank_accounts")
+  bank_transactions_bank_transactions_transfer_account_idTobank_accounts bank_transactions[] @relation("bank_transactions_transfer_account_idTobank_accounts")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model bank_transactions {
+  id                                                                 Int            @id @default(autoincrement())
+  bank_account_id                                                    Int
+  transaction_date                                                   DateTime       @db.Date
+  reference                                                          String         @db.VarChar(30)
+  transaction_type                                                   String         @db.VarChar(20)
+  description                                                        String         @db.VarChar(255)
+  payee                                                              String?        @db.VarChar(150)
+  deposit_amount                                                     Decimal        @default(0) @db.Decimal(14, 2)
+  payment_amount                                                     Decimal        @default(0) @db.Decimal(14, 2)
+  transfer_id                                                        String?        @db.Uuid
+  transfer_account_id                                                Int?
+  created_by                                                         String         @db.VarChar(150)
+  created_at                                                         DateTime       @default(now()) @db.Timestamptz(6)
+  bank_accounts_bank_transactions_bank_account_idTobank_accounts     bank_accounts  @relation("bank_transactions_bank_account_idTobank_accounts", fields: [bank_account_id], references: [id], onUpdate: NoAction)
+  bank_accounts_bank_transactions_transfer_account_idTobank_accounts bank_accounts? @relation("bank_transactions_transfer_account_idTobank_accounts", fields: [transfer_account_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([bank_account_id, reference])
+  @@index([bank_account_id, transaction_date])
+  @@index([transfer_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model process_bulk_adjustments {
+  id             Int       @id @default(autoincrement())
+  process_id     Int
+  adjustment_lbs Int
+  reason         String    @db.VarChar(255)
+  adjusted_by    String    @db.VarChar(150)
+  created_at     DateTime  @default(now()) @db.Timestamptz(6)
+  processes      processes @relation(fields: [process_id], references: [id], onUpdate: NoAction)
+
+  @@index([process_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model process_inventory {
+  id              Int         @id @default(autoincrement())
+  process_id      Int         @unique
+  sale_item_id    Int?
+  m_status        String      @default("Clean") @db.VarChar(20)
+  proc_out_lbs    Int         @default(0)
+  rerun_lbs       Int         @default(0)
+  sold_lbs        Int         @default(0)
+  is_closed       Boolean     @default(false)
+  close_error_lbs Int?
+  closed_at       DateTime?   @db.Timestamptz(6)
+  created_at      DateTime    @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime    @default(now()) @db.Timestamptz(6)
+  processes       processes   @relation(fields: [process_id], references: [id], onUpdate: NoAction)
+  sale_items      sale_items? @relation(fields: [sale_item_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([sale_item_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// We could not retrieve columns for the underlying table. Either it has none or you are missing rights to see them. Please check your privileges.
+// model user_email_tokens {
+// }
+
+enum OrderStatus {
+  Open
+  Shipped
+  Completed
+  Cancelled
+
+  @@map("order_status")
+}
+
+enum OrderType {
+  Regular
+  NonInvoiced
+
+  @@map("order_type")
+}
+
+enum OrderItemType {
+  Product
+  Miscellaneous
+
+  @@map("order_item_type")
+}
+
+enum AccountType {
+  E
+  L
+  I
 }

@@ -1,3 +1,4 @@
+
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getSessionUserId } from "@/lib/session";
@@ -28,13 +29,13 @@ export default async function ProtectedLayout({ children }) {
   const user = await getAuthenticatedUser();
 
   return (
-    <div className="flex min-h-screen flex-col bg-white text-black">
+    <div className="flex h-screen flex-col overflow-hidden bg-white text-black">
       <FarmHeader user={user} />
 
-      <div className="flex flex-1 flex-col md:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
         <FarmSidebar />
 
-        <main className="min-w-0 flex-1 p-0">
+        <main className="min-h-0 min-w-0 flex-1 overflow-hidden p-0">
           {children}
         </main>
       </div>
