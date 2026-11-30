@@ -182,7 +182,7 @@ The following comparison demonstrates the transition from the original Figma das
 | Figma Prototype | Implemented Application |
 | :---: | :---: |
 | <a href="public/logos/pictures/figmaMainDashboard.png"><img src="public/logos/pictures/figmaMainDashboard.png" alt="Figma Main Dashboard Prototype" width="450"></a> | <a href="public/logos/pictures/mainDashboard.png"><img src="public/logos/pictures/mainDashboard.png" alt="Implemented Main Dashboard" width="450"></a> |
-| Original dashboard design created in Figma | Implemented dashboard using Next.js, React, and Tailwind CSS - updated with client feedback|
+| Original dashboard design created in Figma | Implemented dashboard using Next.js, React, and Tailwind CSS - Updated With Client Feedback|
 
 <div align="center">
 
