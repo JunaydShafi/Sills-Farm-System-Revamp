@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { Check, Form } from "lucide-react";
 import Link from "next/link";
 import FarmLayout from "../../FarmLayout";
@@ -8,6 +9,13 @@ import FarmLayout from "../../FarmLayout";
 import { UsaStates } from "usa-states";
 
 const usStates = new UsaStates().states;
+
+//Account types dependent on who the vendor will be.
+const accType = [
+  { value: "E", label: "Maintenance (E)" },
+  { value: "L", label: "Liability (L)" },
+  { value: "I", label: "Income (I)" },
+];
 
 const initialForm = {
     id: "",
@@ -17,7 +25,7 @@ const initialForm = {
     city: "",
     state: "",
     zip: "",
-    taxId: "",
+    accType: "",
     defaultAcc: "",
     custAccId: "",
 };
@@ -30,6 +38,7 @@ const requiredFields = {
   city: "City",
   state: "State",
   zip: "Zip Code",
+  accType: "Account Type",
   defaultAcc: "Account Number",
   custAccId: "Account Id",
 };
@@ -42,7 +51,8 @@ const maxLengths = {
   state: 2,
   zip: 10,
   pNum: 25,
-  defaultAcc: 30,
+  accType: 1,
+  defaultAcc: 5,
   custAccId: 20,
 };
 
@@ -84,7 +94,78 @@ function validateForm(form) {
   return errors;
 }
 
-export default function AddNewVendorPage() {
+function VendorForm() {
+  const searchParams = useSearchParams();
+
+  const editId = searchParams.get("edit");
+  const isEditing = Boolean(editId);
+
+  const [loadingVendor, setLoadingVendor] = useState(false);
+  const [loadedVendorId, setLoadedVendorId] = useState(null);
+
+  useEffect(() => {
+    if (!editId) {
+      setForm({ ...initialForm });
+      setLoadedVendorId(null);
+      setLoadingVendor(false);
+      return;
+    }
+
+    const controller = new AbortController();
+
+    async function loadVendor() {
+      setLoadingVendor(true);
+      setLoadedVendorId(null);
+      setServerError("");
+
+      try {
+        const response = await fetch("/api/vendors", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            result.error || "Unable to retrieve vendor."
+          );
+        }
+
+        const existingVendor = result.vendors.find(
+          (vendor) => vendor.id === editId
+        );
+
+        if (!existingVendor) {
+          throw new Error("Vendor not found.");
+        }
+
+        if (controller.signal.aborted) return;
+
+        setForm({
+          ...initialForm,
+          ...existingVendor,
+          accType: existingVendor.accType ?? "",
+        });
+
+        setLoadedVendorId(editId);
+
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setServerError(error.message);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoadingVendor(false);
+        }
+      }
+    }
+
+    loadVendor();
+
+    return () => controller.abort();
+  }, [editId]);
+
   //Will store the vendor information for adding new vendors
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
@@ -92,7 +173,7 @@ export default function AddNewVendorPage() {
   const [message, setMessage] = useState("");
   const [serverError, setServerError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [input, setInput] = useState({taxId: false});
+  //const [input, setInput] = useState({taxId: false});
 
      // Updates the corresponding field whenever the user enters information.
   function updateField(event) {
@@ -112,6 +193,11 @@ export default function AddNewVendorPage() {
       }
     }
 
+    // Account number must contain exactly five digits.
+    if (name === "defaultAcc") {
+      value = value.replace(/\D/g, "").slice(0, 5);
+    }
+
     
 
     const updatedForm = {...form, [name]: value};
@@ -126,35 +212,38 @@ export default function AddNewVendorPage() {
   }
 
     async function handleSubmit(event) {
-    event.preventDefault();
+      event.preventDefault();
 
-    if (saving) return;
+      if (
+        saving ||
+        loadingVendor ||
+        (isEditing && loadedVendorId !== editId)
+      ) {
+        return;
+      }
 
-    setSubmitted(true);
-    setServerError("");
-    setMessage("");
+      setSubmitted(true);
+      setServerError("");
+      setMessage("");
 
-    const validationErrors= validateForm(form);
-    setErrors(validationErrors);
+      const validationErrors= validateForm(form);
+      setErrors(validationErrors);
 
-      // Reject if any fields are empty
-    if (Object.keys(validationErrors).length > 0) {
-      return;
-    }
+        // Reject if any fields are empty
+      if (Object.keys(validationErrors).length > 0) {
+        return;
+      }
 
-    setSaving(true);
-
-        try {
-      const response = await fetch("/api/vendors", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        credentials: "same-origin",
-        body: JSON.stringify({
-          ...form,
-          taxId: input.taxId,
-        }),
+      setSaving(true);
+      //const {accType, ...vendorData} = form;
+          try {
+            const response = await fetch("/api/vendors", {
+              method: isEditing ? "PUT" : "POST",
+              headers: {
+                "Content-Type": "application/json",
+          },
+          credentials: "same-origin",
+          body: JSON.stringify(form),
       });
 
       const result = await response.json();
@@ -169,9 +258,13 @@ export default function AddNewVendorPage() {
       }
 
       // Vendor was successfully created in PostgreSQL.
-      setMessage("Vendor added successfully!");
-      setForm({ ...initialForm });
-      setInput({ taxId: false});
+      setMessage(
+        isEditing ?
+        "Vendor updated successfully!" :
+        "Vendor added successfully!"
+      );
+      if (!isEditing){ setForm({ ...initialForm }); }
+      //setInput({ taxId: false});
       setErrors({});
       setSubmitted(false);
     } catch {
@@ -198,12 +291,13 @@ export default function AddNewVendorPage() {
           type={type}
           value={form[name]}
           onChange={updateField}
-          disabled={saving}
+          disabled={saving || loadingVendor}
           maxLength={maxLengths[name]}
           placeholder={placeholder}
           aria-invalid={Boolean(errors[name])}
           aria-describedby={errors[name] ? `${name}-error` : undefined}
           className={`${fieldClass} ${errors[name] ? "border-red-600" : ""}`}
+          readOnly={isEditing && name == "id"}
         />
 
         {errors[name] && (
@@ -229,7 +323,7 @@ export default function AddNewVendorPage() {
         </div>
 
         <h2 className="text-4xl font-bold">
-          Add New Vendor
+          {isEditing ? "Edit Vendor" : "Add New Vendor"}
         </h2>
 
         <p className="mb-4 mt-1 font-semibold text-gray-600">
@@ -243,44 +337,10 @@ export default function AddNewVendorPage() {
         >
           <div className="grid grid-cols-1 gap-x-20 gap-y-8 sm:grid-cols-2">
 
-            {/* Vendor Id
-            <div>
-              <label
-                htmlFor="vendor-id"
-                className="mb-2 block font-bold"
-              >
-                Vendor Id <span className="text-red-700">*</span>
-              </label>
-              <input
-                id="vendor-id"
-                name="id"
-                value={form.code}
-                onChange={updateField}
-                placeholder="Enter vendor id..."
-                className={fieldClass}
-                required
-              />
-            </div> */}
+            {/* Vendor Id */}
             {renderInput("Vendor Id", "id", "Enter vendor id...")}
 
-            {/* Vendor Name
-            <div>
-              <label
-                htmlFor="vendor-name"
-                className="mb-2 block font-bold"
-              >
-                Vendor Name <span className="text-red-700">*</span>
-              </label>
-              <input
-                id="vendor-name"
-                name="name"
-                value={form.name}
-                onChange={updateField}
-                placeholder="Enter vendor name..."
-                className={fieldClass}
-                required
-              />
-            </div> */}
+            {/* Vendor Name */}
             {renderInput("Vendor Name", "name", "Enter vendor name")}
 
             {/* Street Address */}
@@ -374,28 +434,10 @@ export default function AddNewVendorPage() {
             </div>
 
             {/* Phone */}
-            {/* <div>
-              <label
-                htmlFor="phone"
-                className="mb-2 block font-bold"
-              >
-                Phone <span className="text-red-700">*</span>
-              </label>
-              <input
-                id="phone"
-                name="pNum"
-                type="tel"
-                value={form.phone}
-                onChange={updateField}
-                placeholder="(XXX)-XXX-XXXX"
-                className={fieldClass}
-                required
-              />
-            </div> */}
             {renderInput("Phone", "pNum", "(XXX)XXX-XXXX", "tel")}
 
             {/* Tax Id */}
-            <div>
+            {/* <div>
               <label
                 htmlFor="tax-id"
                 className="mb-2 block font-bold"
@@ -413,26 +455,75 @@ export default function AddNewVendorPage() {
                 className={fieldClass}
                 required = {false}
               />
+            </div> */}
+
+            {/* Account Type Selection */}
+            <div>
+              <label
+                htmlFor="account-type"
+                className="mb-2 block font-bold"
+              >
+                Account Type<span className="text-red-700">*</span>
+              </label>
+              <select
+                id="accType"
+                name="accType"
+                value={form.accType}
+                onChange={updateField}
+                disabled={saving}
+                className={`${fieldClass} ${
+                  errors.accType ? "border-red-600" : ""
+                }`}
+                required
+              >
+                <option value="">Select account type...</option>
+
+                {accType.map((account) => (
+                  <option key={account.value} value={account.value}>
+                    {account.label}
+                  </option>
+                ))}
+              </select>
+
+              {errors.accType && (
+                <p className="mt-1 text-sm text-red-700">
+                  {errors.accType}
+                </p>
+              )}
             </div>
 
             {/* Default Account Id */}
             <div>
               <label
-                htmlFor="account-id"
+                htmlFor="default"
                 className="mb-2 block font-bold"
               >
                 Account Id <span className="text-red-700">*</span>
               </label>
+
               <input
                 id="default"
                 name="defaultAcc"
+                type="text"
+                inputMode="numeric"
+                maxLength={5}
                 value={form.defaultAcc}
                 onChange={updateField}
-                placeholder="X-XXXX"
-                className={fieldClass}
+                placeholder="XXXXX"
+                disabled={saving}
+                className={`${fieldClass} ${
+                  errors.defaultAcc ? "border-red-600" : ""
+                }`}
                 required
               />
+
+              {errors.defaultAcc && (
+                <p className="mt-1 text-sm text-red-700">
+                  {errors.defaultAcc}
+                </p>
+              )}
             </div>
+
             {/* Custom Account Id */}
             <div>
               <label
@@ -464,10 +555,15 @@ export default function AddNewVendorPage() {
 
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || loadingVendor || (isEditing && loadedVendorId !== editId)}
               className="min-w-40 rounded-lg border border-green-950 bg-[#50966d] px-6 py-2 font-bold text-white hover:bg-green-700"
             >
-              {saving? "Saving..." : "+ Add Vendor"}
+              {saving 
+                ? "Saving..." 
+                : isEditing 
+                  ? "Save Changes"
+                  : "+ Add Vendor"
+              }
             </button>
           </div>
 
@@ -494,5 +590,13 @@ export default function AddNewVendorPage() {
         </form>
       </div>
     </FarmLayout>
+  );
+}
+
+export default function AddNewVendorPage() {
+  return (
+    <Suspense fallback={<p>Loading vendor form...</p>}>
+      <VendorForm />
+    </Suspense>
   );
 }

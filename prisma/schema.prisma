@@ -21,9 +21,10 @@ model users {
   last_login        DateTime?       @db.Timestamptz(6)
   created_at        DateTime        @default(now()) @db.Timestamptz(6)
   is_owner          Boolean         @unique(map: "users_single_owner_idx", where: raw("(is_owner = true)")) @default(false)
-  email             String?         @unique @db.VarChar(254)
-  email_verified_at DateTime?       @db.Timestamptz(6)
   user_sessions     user_sessions[]
+  email             String?             @unique @db.VarChar(254)
+  email_verified_at DateTime?           @db.Timestamptz(6)
+  user_email_tokens user_email_tokens[]
 }
 
 model user_sessions {
@@ -37,6 +38,29 @@ model user_sessions {
   @@index([expires_at], map: "idx_user_sessions_expires_at")
   @@index([user_id], map: "idx_user_sessions_user_id")
 }
+
+
+// Stores secure, single-use tokens for email verification
+// and password recovery.
+// Only token hashes are stored, never the original tokens.
+
+model user_email_tokens {
+  id         String    @id @default(uuid()) @db.Uuid
+  user_id    Int
+  email      String    @db.VarChar(254)
+  token_hash String    @unique @db.VarChar(64)
+  purpose    String    @db.VarChar(30)
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+  expires_at DateTime  @db.Timestamptz(6)
+  used_at    DateTime? @db.Timestamptz(6)
+  revoked_at DateTime? @db.Timestamptz(6)
+
+  users users @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "user_email_tokens_user_fk")
+
+  @@index([user_id, purpose], map: "idx_user_email_tokens_user_purpose")
+  @@index([expires_at], map: "idx_user_email_tokens_expires_at")
+}
+
 
 model login_attempts {
   username     String    @id @db.VarChar(50)
@@ -129,7 +153,7 @@ model orders {
 }
 
 model order_items {
-  id           Int  @id @default(autoincrement())
+  id           Int           @id @default(autoincrement())
   order_id     Int
   sale_item_id Int?
 
@@ -249,6 +273,9 @@ model bag_sales {
   @@index([inventory_item_id])
 }
 
+// Employees shown on the Employees page (SFBMSR-285).
+// employee_code is the "Employee ID" typed on the page and must be unique.
+// Only the last four SSN digits are stored.
 model employees {
   id              Int               @id @default(autoincrement())
   employee_code   String            @unique @db.VarChar(20)
@@ -304,25 +331,27 @@ model payroll_records {
   @@index([pay_date], map: "idx_payroll_records_pay_date")
 }
 
+//Database to store vendor data for Sills Farm
+//Vendor Id should be unique to prevent duplicates and conflicts
 model vendors {
-  id          Int          @id @default(autoincrement())
-  vendor_id   String       @unique(map: "vendors_vendor_code_key") @db.VarChar(30)
-  name        String       @db.VarChar(150)
-  pNum        String       @db.VarChar(25)
-  street      String       @db.VarChar(300)
-  city        String       @db.VarChar(150)
-  state       String       @db.VarChar(2)
-  zip         String       @db.VarChar(10)
-  defaultAcc  String       @db.VarChar(30)
-  custAccId   String       @db.VarChar(20)
-  created_at  DateTime     @default(now()) @db.Timestamptz(6)
-  accountType AccountType?
+  id         Int      @id @default(autoincrement())
+  vendor_id  String   @unique @db.VarChar(30)
+  name       String   @db.VarChar(150)
+  pNum       String   @db.VarChar(25)
+  street     String   @db.VarChar(300)
+  city       String   @db.VarChar(150)
+  state      String   @db.VarChar(2)
+  zip        String   @db.VarChar(10)
+  taxId      Boolean  @default(false) @db.Boolean
+  defaultAcc String   @db.VarChar(30)
+  custAccId  String   @db.VarChar(20)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
 }
 
 model bills {
   id          Int      @id @default(autoincrement())
   vendor_id   String   @db.VarChar(30)
-  invoiceNum  String   @db.VarChar(30)
+  invoiceNum  String   @unique @db.VarChar(30)
   dateIssued  DateTime @db.Date
   dueDate     DateTime @db.Date
   description String   @db.VarChar(300)
@@ -402,6 +431,15 @@ model process_inventory {
 
   @@index([sale_item_id])
 }
+
+  @@index([vendor_id])
+  payments bill_payments[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// We could not retrieve columns for the underlying table. Either it has none or you are missing rights to see them. Please check your privileges.
+// model api_rate_limits {
+// }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// We could not retrieve columns for the underlying table. Either it has none or you are missing rights to see them. Please check your privileges.

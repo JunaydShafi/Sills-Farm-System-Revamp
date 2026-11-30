@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { Search, ChevronDown } from "lucide-react";
+import { Search, ChevronDown, Pencil, Trash } from "lucide-react";
 import FarmLayout from "../../FarmLayout";
 
 const vendors = [
@@ -61,10 +61,18 @@ export default function VendorsPage() {
     const [vendors, setVendors] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [deleting, setDeleting] = useState(null);
 
     // Retrieve vendors from the database when the page loads.
     useEffect(() => {
+
+        //Debug test
+        console.log("[Vendors Page] useEffect executed");
+
         async function fetchVendors() {
+            console.trace("[Vendors Page] Fetching vendors");
+
+
             try {
                 setLoading(true);
                 setError("");
@@ -107,6 +115,53 @@ export default function VendorsPage() {
 
         fetchVendors();
     }, []);
+
+    // Implement delete functionality
+    async function deleteVendor(vendor) {
+        if (deleting !== null) return;
+
+        const confirmed = window.confirm(
+            `Are you sure you want to delete ${vendor.name}?`
+        );
+
+        if (!confirmed) return;
+
+        setDeleting(vendor.id);
+        setError("");
+
+        try {
+            const response = await fetch("/api/vendors", {
+            method: "DELETE",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            credentials: "same-origin",
+            body: JSON.stringify({
+                id: vendor.id,
+            }),
+            });
+
+            const result = await response.json();
+
+            if (!response.ok) {
+            throw new Error(
+                result.error || "Unable to delete vendor."
+            );
+            }
+
+            // Remove the deleted vendor from the displayed list.
+            setVendors((previousVendors) =>
+            previousVendors.filter(
+                (item) => item.id !== vendor.id
+            )
+            );
+
+        } catch (error) {
+            setActionError(error.message);
+        } finally {
+            setDeleting(null);
+        }
+        }
 
     // Filter database vendors by name, ID, or city.
     const filteredVendors = vendors.filter((vendor) =>
@@ -157,7 +212,8 @@ export default function VendorsPage() {
                                  "State",
                                  "Phone",
                                  "Account Id",
-                                 "Tax",
+                                 "Default Acc",
+                                 "Edit",
                             ].map((column) => (
                                 <th
                                     key={column}
@@ -215,7 +271,7 @@ export default function VendorsPage() {
                             <td className="border-x border-gray-500 px-3 py-4">
                                 {vendor.custAccId}
                             </td>
-                            <td className="border-x border-gray-500 px-2 py-3">
+                            {/* <td className="border-x border-gray-500 px-2 py-3">
                                 <span
                                 className={`block rounded-md px-2 py-1 font-semibold ${
                                     vendor.taxId === true
@@ -225,6 +281,40 @@ export default function VendorsPage() {
                                 >
                                 {vendor.taxId ? "Yes" : "No"}
                                 </span>
+                            </td> */}
+                            <td className="border-x border-gray-500 px-2 py-3">
+                                {vendor.accType}{vendor.defaultAcc}
+                            </td>
+
+                            {/* Vendor Actions */}
+                            <td className="border-x border-gray-500 px-3 py-4">
+                            <div className="flex items-center gap-2">
+
+                                {/* Edit Vendor */}
+                                <Link
+                                href={`/add-new-vendor?edit=${encodeURIComponent(vendor.id)}`}
+                                className="flex items-center gap-1 rounded-md
+                                            bg-blue-600 px-3 py-2 text-white
+                                            hover:bg-blue-700"
+                                >
+                                <Pencil size={16} />
+                                </Link>
+
+                                {/* Delete Vendor */}
+                                <button
+                                type="button"
+                                onClick={() => deleteVendor(vendor)}
+                                disabled={deleting !== null}
+                                className="flex items-center gap-1 rounded-md
+                                            bg-red-600 px-3 py-2 text-white
+                                            hover:bg-red-700 disabled:opacity-50"
+                                >
+                                <Trash size={16} />
+
+                                {deleting === vendor.id ? "Deleting..." : "Delete"}
+                                </button>
+
+                            </div>
                             </td>
                             </tr>
                         ))}
