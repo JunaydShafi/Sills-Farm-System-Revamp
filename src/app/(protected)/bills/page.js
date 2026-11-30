@@ -1,5 +1,3 @@
-//Placeholder for bill entry
-
 "use client";
 
 import { useState, useEffect, useMemo } from "react";

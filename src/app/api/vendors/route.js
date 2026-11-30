@@ -63,7 +63,8 @@ function validateVendor(body) {
     city: 150,
     state: 2,
     zip: 10,
-    defaultAcc: 30,
+    accType: 1,
+    defaultAcc: 5,
     custAccId: 20,
   };
 
@@ -88,16 +89,16 @@ function validateVendor(body) {
   }
 
   // Store the taxable checkbox as a boolean in PostgreSQL.
-  if (typeof body.taxId === "boolean") {
-    vendor.taxId = body.taxId;
-  } else if (
-    body.taxId === "true" ||
-    body.taxId === "false"
-  ) {
-    vendor.taxId = body.taxId;
-  } else {
-    errors.taxId = "Select whether this vendor is taxable.";
-  }
+  // if (typeof body.taxId === "boolean") {
+  //   vendor.taxId = body.taxId;
+  // } else if (
+  //   body.taxId === "true" ||
+  //   body.taxId === "false"
+  // ) {
+  //   vendor.taxId = body.taxId;
+  // } else {
+  //   errors.taxId = "Select whether this vendor is taxable.";
+  // }
 
   // Validate ZIP code.
   if (vendor.zip && !/^\d{5}$/.test(vendor.zip)) {
@@ -128,11 +129,32 @@ function validateVendor(body) {
     vendor.state = vendor.state.toUpperCase();
   }
 
+  // Validate account type.
+if (
+  vendor.accType &&
+  !["E", "L", "I"].includes(vendor.accType)
+) {
+  errors.accType = "Please select a valid account type.";
+}
+
+// Validate default account number.
+if (
+  vendor.defaultAcc &&
+  !/^\d{5}$/.test(vendor.defaultAcc)
+) {
+  errors.defaultAcc =
+    "Account number must contain exactly 5 digits.";
+}
+
   return { vendor, errors };
 }
 
-// GET: Retrieve all vendors.
+//Retrieve all vendors.
 export async function GET() {
+
+  //Debug test
+  console.log ("[Vendors API] GET called:", new Date().toISOString());
+
   try {
     const authorization = await getAuthorizedUser();
 
@@ -154,7 +176,7 @@ export async function GET() {
       city: record.city,
       state: record.state,
       zip: record.zip,
-      taxId: record.taxId,
+      accType: record.accountType,
       defaultAcc: record.defaultAcc,
       custAccId: record.custAccId,
     }));
@@ -174,7 +196,7 @@ export async function GET() {
   }
 }
 
-// POST: Create a new vendor.
+// Create a new vendor.
 export async function POST(request) {
   try {
     const authorization = await getAuthorizedUser();
@@ -240,7 +262,7 @@ export async function POST(request) {
         city: vendor.city,
         state: vendor.state,
         zip: vendor.zip,
-        taxId: vendor.taxId,
+        accountType: vendor.accType,
         defaultAcc: vendor.defaultAcc,
         custAccId: vendor.custAccId,
       },
@@ -272,6 +294,181 @@ export async function POST(request) {
     return NextResponse.json(
       { error: "Unable to create vendor." },
       { status: 500 },
+    );
+  }
+}
+
+// Update an existing vendor.
+export async function PUT(request) {
+  try {
+    const authorization = await getAuthorizedUser();
+
+    if (authorization.response) {
+      return authorization.response;
+    }
+
+    // Verify request origin.
+    const origin = request.headers.get("origin");
+
+    if (!origin || origin !== new URL(request.url).origin) {
+      return NextResponse.json(
+        { error: "Invalid request origin." },
+        { status: 403 }
+      );
+    }
+
+    const body = await request.json().catch(() => null);
+
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json(
+        { error: "Invalid vendor information." },
+        { status: 400 }
+      );
+    }
+
+    const { vendor, errors } = validateVendor(body);
+
+    if (Object.keys(errors).length > 0) {
+      return NextResponse.json(
+        {
+          error: "Please correct the highlighted fields.",
+          errors,
+        },
+        { status: 400 }
+      );
+    }
+
+    // Update the existing vendor in PostgreSQL.
+    const updated = await prisma.vendors.update({
+      where: {
+        vendor_id: vendor.id,
+      },
+      data: {
+        name: vendor.name,
+        pNum: vendor.pNum,
+        street: vendor.street,
+        city: vendor.city,
+        state: vendor.state,
+        zip: vendor.zip,
+        accountType: vendor.accType,
+        defaultAcc: vendor.defaultAcc,
+        custAccId: vendor.custAccId,
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: "Vendor updated successfully.",
+      vendor: {
+        id: updated.vendor_id,
+        name: updated.name,
+        pNum: updated.pNum,
+        street: updated.street,
+        city: updated.city,
+        state: updated.state,
+        zip: updated.zip,
+        accType: updated.accountType,
+        defaultAcc: updated.defaultAcc,
+        custAccId: updated.custAccId,
+      },
+    });
+
+  } catch (error) {
+    if (error?.code === "P2025") {
+      return NextResponse.json(
+        { error: "Vendor not found." },
+        { status: 404 }
+      );
+    }
+
+    console.error("Vendor update failed:", error);
+
+    return NextResponse.json(
+      { error: "Unable to update vendor." },
+      { status: 500 }
+    );
+  }
+}
+
+//Remove an existing vendor.
+export async function DELETE(request) {
+  try {
+    const authorization = await getAuthorizedUser();
+
+    if (authorization.response) {
+      return authorization.response;
+    }
+
+    // Verify request origin.
+    const origin = request.headers.get("origin");
+
+    if (!origin || origin !== new URL(request.url).origin) {
+      return NextResponse.json(
+        { error: "Invalid request origin." },
+        { status: 403 }
+      );
+    }
+
+    const body = await request.json().catch(() => null);
+
+    if (typeof body?.id !== "string" || !body.id.trim()) {
+      return NextResponse.json(
+        { error: "Vendor ID is required." },
+        { status: 400 }
+      );
+    }
+
+    const id = body.id.trim();
+
+    // Prevent deletion of vendors with existing bills.
+    const bill = await prisma.bills.findFirst({
+      where: {
+        vendor_id: id,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (bill) {
+      return NextResponse.json(
+        { error: "Cannot delete a vendor with existing bills." },
+        { status: 409 }
+      );
+    }
+
+    // Remove the vendor from PostgreSQL.
+    await prisma.vendors.delete({
+      where: {
+        vendor_id: id,
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: "Vendor deleted successfully.",
+    });
+
+  } catch (error) {
+    if (error?.code === "P2025") {
+      return NextResponse.json(
+        { error: "Vendor not found." },
+        { status: 404 }
+      );
+    }
+
+    if (error?.code === "P2003") {
+      return NextResponse.json(
+        { error: "This vendor has associated records." },
+        { status: 409 }
+      );
+    }
+
+    console.error("Vendor deletion failed:", error);
+
+    return NextResponse.json(
+      { error: "Unable to delete vendor." },
+      { status: 500 }
     );
   }
 }
