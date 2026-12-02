@@ -227,10 +227,26 @@ export async function POST(request) {
         },
       }
     );
-  } catch {
-    // Never log the submitted verification token.
+  } catch (error) {
+    // Never log submitted tokens, passwords, email addresses,
+    // database connection strings, or raw error messages.
     console.error("Email verification confirmation failed.");
 
+    if (process.env.NODE_ENV === "development") {
+      console.error("Email verification diagnostic:", {
+        errorType: error?.constructor?.name ?? "Unknown",
+        prismaCode:
+          typeof error?.code === "string" &&
+            /^P\d{4}$/.test(error.code)
+            ? error.code
+            : null,
+        databaseCode:
+          typeof error?.meta?.code === "string" &&
+            /^[0-9A-Z]{5}$/.test(error.meta.code)
+            ? error.meta.code
+            : null,
+      });
+    }
     return NextResponse.json(
       {
         error: "Unable to verify your email address.",

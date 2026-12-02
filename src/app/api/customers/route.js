@@ -405,7 +405,6 @@ export async function GET(request) {
           SELECT
             id,
             customer_code,
-            price_list_id,
             name,
             address,
             city,
@@ -445,7 +444,6 @@ export async function GET(request) {
           select: {
             id: true,
             customer_code: true,
-            price_list_id: true,
             name: true,
             address: true,
             city: true,
