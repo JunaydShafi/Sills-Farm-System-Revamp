@@ -65,6 +65,11 @@ export async function runEmailTokenTransaction(operation) {
       return await prisma.$transaction(operation, {
         isolationLevel:
           Prisma.TransactionIsolationLevel.Serializable,
+
+        // Allow additional time for remote database
+        // connection acquisition and transaction execution.
+        maxWait: 10000,
+        timeout: 15000,
       });
     } catch (error) {
       const canRetry =

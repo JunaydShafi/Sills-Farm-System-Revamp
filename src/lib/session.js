@@ -137,6 +137,11 @@ export async function createSession({
     },
     {
       isolationLevel: "ReadCommitted",
+
+      // Allow additional time for remote database
+      // connection acquisition and transaction execution.
+      maxWait: 10000,
+      timeout: 15000,
     }
   );
 
