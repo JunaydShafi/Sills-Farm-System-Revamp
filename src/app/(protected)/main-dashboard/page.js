@@ -290,7 +290,7 @@ export default async function Home() {
       <div
         className="flex min-h-0 flex-1 flex-col overflow-hidden bg-center bg-no-repeat"
         style={{
-          backgroundImage: "url('/logos/Silos.png')",
+          backgroundImage: "url('/logos/backroundImage.png')",
           backgroundSize: "100% 100%",
         }}
       >

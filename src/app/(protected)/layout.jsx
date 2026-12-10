@@ -34,10 +34,10 @@ export default async function ProtectedLayout({ children }) {
 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
         <FarmSidebar />
-
-        <main className="min-h-0 min-w-0 flex-1 overflow-hidden p-0">
+        
+        <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-0">
           {children}
-        </main>
+          </main>
       </div>
     </div>
   );
